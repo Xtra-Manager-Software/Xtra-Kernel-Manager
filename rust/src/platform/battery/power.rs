@@ -8,6 +8,7 @@ pub struct BatterySnapshot {
     pub temp_c: f32,
     pub current_ma: i32,
     pub voltage_v: f32,
+    pub capacity_mah: Option<i32>,
     pub is_charging: bool,
     pub status: String,
     pub health: String,
@@ -39,6 +40,22 @@ pub fn read_battery_snapshot() -> BatterySnapshot {
         v => v as f32,
     };
 
+    // Android battery drivers normally expose charge capacity in µAh, while
+    // a few vendors expose it directly in mAh. Keep the normalized value in
+    // the native snapshot so clients do not need to guess the unit.
+    let capacity_mah = ["charge_full_design", "charge_full"]
+        .iter()
+        .filter_map(|name| common::read_sysfs_i64(&format!("{}/{}", base, name)))
+        .map(|value| {
+            if value > 100_000 {
+                value / 1_000
+            } else {
+                value
+            }
+        })
+        .find(|value| *value > 0)
+        .map(|value| value as i32);
+
     let status = common::read_sysfs_trimmed(&format!("{}/status", base))
         .unwrap_or_else(|| "Discharging".to_string());
     let is_charging = status.eq_ignore_ascii_case("charging");
@@ -59,6 +76,7 @@ pub fn read_battery_snapshot() -> BatterySnapshot {
         temp_c,
         current_ma,
         voltage_v,
+        capacity_mah,
         is_charging,
         status,
         health,
