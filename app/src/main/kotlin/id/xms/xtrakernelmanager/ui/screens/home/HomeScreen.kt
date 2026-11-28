@@ -26,6 +26,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,6 +60,17 @@ fun HomeScreen(
     playIntro: Boolean = false,
     onIntroFinished: () -> Unit = {},
 ) {
+    val homeViewModel: HomeViewModel = viewModel()
+    val homeUiState by homeViewModel.uiState.collectAsStateWithLifecycle()
+
+    LaunchedEffect(Unit) {
+        homeViewModel.refresh()
+        while (true) {
+            delay(HOME_REFRESH_INTERVAL_MS)
+            homeViewModel.refresh()
+        }
+    }
+
     LaunchedEffect(playIntro) {
         if (playIntro) {
             // Enough time for the last element to fully appear.
@@ -128,15 +142,18 @@ fun HomeScreen(
                     )
                 },
             ) {
-                // Hero Device Card with Device Silhouette & Material Expressive Pills
+                // Hero device identity card populated from the current device snapshot.
                 item {
-                    IntroAppear(index = 2, enabled = playIntro) { HeroDeviceCard() }
+                    IntroAppear(index = 2, enabled = playIntro) {
+                        HeroDeviceCard(info = homeUiState.snapshot.device)
+                    }
                 }
 
                 // Processor Specifications Card
                 item {
                     IntroAppear(index = 3, enabled = playIntro) {
                         ProcessorCard(
+                            info = homeUiState.snapshot.processor,
                             onClick = onNavigateToProcessor,
                         )
                     }
@@ -146,6 +163,7 @@ fun HomeScreen(
                 item {
                     IntroAppear(index = 4, enabled = playIntro) {
                         DisplayCard(
+                            info = homeUiState.snapshot.display,
                             onClick = onNavigateToDisplay,
                         )
                     }
@@ -153,14 +171,20 @@ fun HomeScreen(
 
                 // Operating System Card
                 item {
-                    IntroAppear(index = 5, enabled = playIntro) { AndroidVersionCard() }
+                    IntroAppear(index = 5, enabled = playIntro) {
+                        AndroidVersionCard(info = homeUiState.snapshot.operatingSystem)
+                    }
                 }
 
                 // Battery Card
                 item {
-                    IntroAppear(index = 6, enabled = playIntro) { BatteryCard() }
+                    IntroAppear(index = 6, enabled = playIntro) {
+                        BatteryCard(info = homeUiState.snapshot.battery)
+                    }
                 }
             }
         }
     }
 }
+
+private const val HOME_REFRESH_INTERVAL_MS = 5_000L
