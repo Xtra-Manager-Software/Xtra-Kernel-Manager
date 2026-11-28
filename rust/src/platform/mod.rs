@@ -5,6 +5,7 @@ pub mod cpu;
 pub mod drm;
 pub mod fps;
 pub mod gpu;
+pub mod home;
 pub mod media;
 pub mod memory;
 pub mod modules;
