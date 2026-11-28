@@ -18,6 +18,22 @@ pub fn scan_system_subsystem() -> SystemSubsystemInfo {
         .or_else(|| common::get_system_property("ro.product.vendor.brand"))
         .unwrap_or_default();
 
+    let device_model = common::get_system_property("ro.product.model")
+        .or_else(|| common::get_system_property("ro.product.vendor.model"))
+        .unwrap_or_default();
+
+    let device_name = common::get_system_property("ro.product.marketname")
+        .filter(|name| !name.trim().is_empty())
+        .unwrap_or_else(|| device_model.clone());
+
+    let device_codename = common::get_system_property("ro.product.device")
+        .or_else(|| common::get_system_property("ro.build.product"))
+        .unwrap_or_default();
+
+    let board = common::get_system_property("ro.product.board")
+        .or_else(|| common::get_system_property("ro.board.platform"))
+        .unwrap_or_default();
+
     let hardware = common::get_system_property("ro.hardware")
         .or_else(|| common::get_system_property("ro.boot.hardware"))
         .unwrap_or_default();
@@ -155,6 +171,10 @@ pub fn scan_system_subsystem() -> SystemSubsystemInfo {
 
     SystemSubsystemInfo {
         brand,
+        device_model,
+        device_name,
+        device_codename,
+        board,
         hardware,
         soc_manufacturer,
         soc_model,

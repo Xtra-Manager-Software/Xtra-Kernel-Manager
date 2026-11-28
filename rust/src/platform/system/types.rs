@@ -3,6 +3,10 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct SystemSubsystemInfo {
     pub brand: String,
+    pub device_model: String,
+    pub device_name: String,
+    pub device_codename: String,
+    pub board: String,
     pub hardware: String,
     pub soc_manufacturer: String,
     pub soc_model: String,
@@ -39,4 +43,27 @@ pub struct SystemSubsystemInfo {
     pub timezone: String,
     pub usb_debugging: bool,
     pub developer_options: bool,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::SystemSubsystemInfo;
+
+    #[test]
+    fn system_info_serializes_device_identity_for_the_home_screen() {
+        let info = SystemSubsystemInfo {
+            device_model: "Example model".to_string(),
+            device_name: "Example device".to_string(),
+            device_codename: "example".to_string(),
+            board: "example-board".to_string(),
+            ..Default::default()
+        };
+
+        let json = serde_json::to_value(info).expect("system info should serialize");
+
+        assert_eq!(json["device_model"], "Example model");
+        assert_eq!(json["device_name"], "Example device");
+        assert_eq!(json["device_codename"], "example");
+        assert_eq!(json["board"], "example-board");
+    }
 }
