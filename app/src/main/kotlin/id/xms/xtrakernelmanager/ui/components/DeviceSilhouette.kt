@@ -7,6 +7,7 @@ import android.graphics.drawable.BitmapDrawable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -51,6 +52,7 @@ fun DeviceSilhouette(
     phoneWidth: Dp = 76.dp,
     phoneHeight: Dp = 98.dp,
     cornerRadius: Dp = 16.dp,
+    content: @Composable BoxScope.() -> Unit = {},
 ) {
     val innerCornerRadius = (cornerRadius - 4.dp).coerceAtLeast(6.dp)
     val cameraSize = 6.dp
@@ -172,6 +174,8 @@ fun DeviceSilhouette(
                     contentScale = ContentScale.Crop,
                 )
             }
+
+            content()
 
             // Punch hole camera
             Box(
