@@ -17,7 +17,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import id.xms.xtrakernelmanager.domain.home.HomeDisplayInfo
 import id.xms.xtrakernelmanager.ui.SHARED_KEY_DISPLAY_HERO
-import id.xms.xtrakernelmanager.ui.components.DeviceSilhouette
 import id.xms.xtrakernelmanager.ui.components.ExpressiveCard
 import id.xms.xtrakernelmanager.ui.components.ExpressiveCardHeader
 import id.xms.xtrakernelmanager.ui.components.ExpressivePill
@@ -40,14 +39,7 @@ fun DisplayCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(contentAlignment = Alignment.Center) {
-                DeviceSilhouette(
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f),
-                    showWallpaper = true,
-                    fullBody = true,
-                    phoneWidth = 66.dp,
-                    phoneHeight = 128.dp,
-                    cornerRadius = 14.dp,
-                )
+                AnimatedDisplayMockup()
             }
 
             Column(
