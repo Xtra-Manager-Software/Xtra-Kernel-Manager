@@ -1,9 +1,13 @@
 package id.xms.xtrakernelmanager.ui.screens.home.components
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.ui.Alignment
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -13,6 +17,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import id.xms.xtrakernelmanager.domain.home.HomeDisplayInfo
 import id.xms.xtrakernelmanager.ui.SHARED_KEY_DISPLAY_HERO
+import id.xms.xtrakernelmanager.ui.components.DeviceSilhouette
 import id.xms.xtrakernelmanager.ui.components.ExpressiveCard
 import id.xms.xtrakernelmanager.ui.components.ExpressiveCardHeader
 import id.xms.xtrakernelmanager.ui.components.ExpressivePill
@@ -29,48 +34,66 @@ fun DisplayCard(
         modifier = modifier.oneUiSharedBounds(SHARED_KEY_DISPLAY_HERO),
         onClick = onClick,
     ) {
-        Column(
+        Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(18.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            ExpressiveCardHeader(
-                category = "DISPLAY",
-                tag = info.gpuModel.takeIf { it.isNotBlank() },
-            )
+            Box(contentAlignment = Alignment.Center) {
+                DeviceSilhouette(
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f),
+                    showWallpaper = true,
+                    fullBody = true,
+                    phoneWidth = 66.dp,
+                    phoneHeight = 128.dp,
+                    cornerRadius = 14.dp,
+                )
+            }
 
-            Text(
-                text = info.refreshRateHz?.let { "${it.formatNumber()} Hz" } ?: "Refresh rate unavailable",
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.ExtraBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                ExpressiveCardHeader(
+                    category = "DISPLAY",
+                    tag = info.gpuModel.takeIf { it.isNotBlank() },
+                )
 
-            val density = info.pixelDensityPpi?.let { "$it ppi Density" }
-            if (density != null) {
                 Text(
-                    text = density,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
-                    fontWeight = FontWeight.SemiBold,
+                    text = info.refreshRateHz?.let { "${it.formatNumber()} Hz" }
+                        ?: "Refresh rate unavailable",
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
-            }
 
-            Spacer(modifier = Modifier.height(8.dp))
+                val density = info.pixelDensityPpi?.let { "$it ppi Density" }
+                if (density != null) {
+                    Text(
+                        text = density,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
 
-            val resolution = if (info.widthPixels != null && info.heightPixels != null) {
-                "${info.widthPixels} × ${info.heightPixels}"
-            } else {
-                info.physicalDiagonalMm?.let { "${it} mm diagonal" }
-            }
-            if (resolution != null) {
-                ExpressivePill(
-                    text = resolution,
-                    isMonospace = true,
-                    horizontalPadding = 11.dp,
-                    verticalPadding = 5.dp,
-                )
+                Spacer(modifier = Modifier.height(4.dp))
+
+                val resolution = if (info.widthPixels != null && info.heightPixels != null) {
+                    "${info.widthPixels} × ${info.heightPixels}"
+                } else {
+                    info.physicalDiagonalMm?.let { "$it mm diagonal" }
+                }
+                if (resolution != null) {
+                    ExpressivePill(
+                        text = resolution,
+                        isMonospace = true,
+                        horizontalPadding = 11.dp,
+                        verticalPadding = 5.dp,
+                    )
+                }
             }
         }
     }
