@@ -17,6 +17,7 @@ import id.xms.xtrakernelmanager.ui.components.ExpressiveCard
 import id.xms.xtrakernelmanager.ui.components.ExpressiveCardHeader
 import id.xms.xtrakernelmanager.ui.components.ExpressivePill
 import id.xms.xtrakernelmanager.ui.oneUiSharedBounds
+import java.util.Locale
 
 @Composable
 fun DisplayCard(
@@ -76,4 +77,4 @@ fun DisplayCard(
 }
 
 private fun Float.formatNumber(): String =
-    if (this % 1f == 0f) toInt().toString() else "%.1f".format(this)
+    if (this % 1f == 0f) toInt().toString() else String.format(Locale.ROOT, "%.1f", this)

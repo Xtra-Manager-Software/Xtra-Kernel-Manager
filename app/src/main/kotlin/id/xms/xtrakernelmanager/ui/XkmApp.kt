@@ -132,6 +132,7 @@ fun XkmApp() {
                                     else -> HomeScreen(
                                         themeMode = settings.themeMode,
                                         onThemeModeChanged = { settings.updateThemeMode(it) },
+                                        isVisible = currentScreen == "home",
                                         playIntro = playHomeIntro,
                                         onIntroFinished = {
                                             playHomeIntro = false

@@ -18,50 +18,48 @@ import kotlin.math.roundToInt
 object HomeSnapshotRepository {
 
     suspend fun load(context: Context): HomeSnapshot = withContext(Dispatchers.IO) {
-        val system = JSONObject(NativeLib.safeGetSystemInfo())
-        val telemetry = JSONObject(NativeLib.safeGetTelemetry())
-        val cpu = telemetry.optJSONObject("cpu")
-        val gpu = telemetry.optJSONObject("gpu")
-        val battery = telemetry.optJSONObject("battery")
-        val thermal = telemetry.optJSONObject("thermal")
+        val nativeSnapshot = JSONObject(NativeLib.safeGetHomeSnapshot())
+        val device = nativeSnapshot.optJSONObject("device")
+        val processor = nativeSnapshot.optJSONObject("processor")
+        val operatingSystem = nativeSnapshot.optJSONObject("operating_system")
+        val battery = nativeSnapshot.optJSONObject("battery")
         val androidBattery = readAndroidBattery(context)
-        val gpuModel = gpu?.nonBlank("model")?.takeUnless {
+        val gpuModel = processor?.nonBlank("gpu_model")?.takeUnless {
             it.equals("Unknown", true) || it.equals("Generic GPU", true)
         }.orEmpty()
 
         HomeSnapshot(
             device = HomeDeviceInfo(
-                manufacturer = system.nonBlank("brand") ?: Build.MANUFACTURER.orEmpty(),
-                model = system.nonBlank("device_model") ?: Build.MODEL.orEmpty(),
-                deviceName = system.nonBlank("device_name") ?: Build.MODEL.orEmpty(),
-                codename = system.nonBlank("device_codename") ?: Build.DEVICE.orEmpty(),
-                board = system.nonBlank("board") ?: Build.BOARD.orEmpty(),
-                kernelVersion = system.nonBlank("kernel_version")
+                manufacturer = device?.nonBlank("manufacturer") ?: Build.MANUFACTURER.orEmpty(),
+                model = device?.nonBlank("model") ?: Build.MODEL.orEmpty(),
+                deviceName = device?.nonBlank("device_name") ?: Build.MODEL.orEmpty(),
+                codename = device?.nonBlank("codename") ?: Build.DEVICE.orEmpty(),
+                board = device?.nonBlank("board") ?: Build.BOARD.orEmpty(),
+                kernelVersion = device?.nonBlank("kernel_version")
                     ?: System.getProperty("os.version").orEmpty(),
             ),
             processor = HomeProcessorInfo(
-                model = cpu?.nonBlank("model")?.takeUnless { it.equals("Unknown", true) }
-                    ?: system.nonBlank("soc_model").orEmpty(),
-                manufacturer = system.nonBlank("soc_manufacturer").orEmpty(),
-                coreCount = cpu?.optJSONArray("cores")?.length()
-                    ?.takeIf { it > 0 } ?: Runtime.getRuntime().availableProcessors(),
+                model = processor?.nonBlank("model")
+                    ?.takeUnless { it.equals("Unknown", true) }.orEmpty(),
+                manufacturer = processor?.nonBlank("manufacturer").orEmpty(),
+                coreCount = processor?.optIntOrNull("core_count")
+                    ?: Runtime.getRuntime().availableProcessors().takeIf { it > 0 },
                 gpuModel = gpuModel,
             ),
             display = readDisplay(context, gpuModel),
             operatingSystem = HomeOperatingSystemInfo(
-                version = system.nonBlank("os_name") ?: "Android ${Build.VERSION.RELEASE}",
-                apiLevel = system.optIntOrNull("api_level") ?: Build.VERSION.SDK_INT,
+                version = operatingSystem?.nonBlank("version")
+                    ?: "Android ${Build.VERSION.RELEASE}",
+                apiLevel = operatingSystem?.optIntOrNull("api_level") ?: Build.VERSION.SDK_INT,
             ),
             battery = HomeBatteryInfo(
-                levelPercent = battery?.optIntOrNull("level_pct")
-                    ?.takeIf { it in 1..100 } ?: androidBattery.levelPercent,
+                levelPercent = battery?.optIntValueOrNull("level_percent")
+                    ?.takeIf { it in 0..100 } ?: androidBattery.levelPercent,
                 status = battery?.nonBlank("status") ?: androidBattery.status,
-                isCharging = battery?.optBoolean("is_charging") ?: androidBattery.isCharging,
-                temperatureC = thermal?.optFloatOrNull("battery_temp_c")
-                    ?.takeIf { it > 0f } ?: battery?.optFloatOrNull("temp_c")
-                    ?.takeIf { it > 0f } ?: androidBattery.temperatureC,
+                isCharging = battery?.optBooleanOrNull("is_charging") ?: androidBattery.isCharging,
+                temperatureC = battery?.optFloatOrNull("temperature_c")
+                    ?: androidBattery.temperatureC,
                 health = battery?.nonBlank("health")
-                    ?.takeUnless { it.equals("Unknown", true) }
                     ?: androidBattery.health,
                 voltageV = battery?.optFloatOrNull("voltage_v")
                     ?.takeIf { it > 0f } ?: androidBattery.voltageV,
@@ -143,6 +141,12 @@ object HomeSnapshotRepository {
 
     private fun JSONObject.optIntOrNull(key: String): Int? =
         if (has(key) && !isNull(key)) optInt(key).takeIf { it > 0 } else null
+
+    private fun JSONObject.optIntValueOrNull(key: String): Int? =
+        if (has(key) && !isNull(key)) optInt(key) else null
+
+    private fun JSONObject.optBooleanOrNull(key: String): Boolean? =
+        if (has(key) && !isNull(key)) optBoolean(key) else null
 
     private fun JSONObject?.optFloatOrNull(key: String): Float? {
         if (this == null || !has(key) || isNull(key)) return null

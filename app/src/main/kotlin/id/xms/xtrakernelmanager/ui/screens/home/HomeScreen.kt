@@ -27,7 +27,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
@@ -59,15 +62,21 @@ fun HomeScreen(
     // screen reports back so the bottom bar can slide in last.
     playIntro: Boolean = false,
     onIntroFinished: () -> Unit = {},
+    isVisible: Boolean = true,
 ) {
     val homeViewModel: HomeViewModel = viewModel()
     val homeUiState by homeViewModel.uiState.collectAsStateWithLifecycle()
+    val lifecycleOwner = LocalLifecycleOwner.current
 
-    LaunchedEffect(Unit) {
-        homeViewModel.refresh()
-        while (true) {
-            delay(HOME_REFRESH_INTERVAL_MS)
-            homeViewModel.refresh()
+    LaunchedEffect(isVisible, lifecycleOwner) {
+        if (isVisible) {
+            lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                homeViewModel.refresh()
+                while (true) {
+                    delay(HOME_REFRESH_INTERVAL_MS)
+                    homeViewModel.refresh()
+                }
+            }
         }
     }
 

@@ -21,6 +21,7 @@ import id.xms.xtrakernelmanager.ui.components.ExpressiveCard
 import id.xms.xtrakernelmanager.ui.components.ExpressiveCardHeader
 import id.xms.xtrakernelmanager.ui.components.ExpressivePill
 import id.xms.xtrakernelmanager.ui.components.WavyCircularProgressIndicator
+import java.util.Locale
 
 @Composable
 fun BatteryCard(
@@ -110,6 +111,6 @@ fun BatteryCard(
     }
 }
 
-private fun Float.formatTemperature(): String = "%.1f".format(this)
+private fun Float.formatTemperature(): String = String.format(Locale.ROOT, "%.1f", this)
 
-private fun Float.formatVoltage(): String = "%.2f".format(this)
+private fun Float.formatVoltage(): String = String.format(Locale.ROOT, "%.2f", this)

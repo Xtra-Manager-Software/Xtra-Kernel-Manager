@@ -28,6 +28,9 @@ object NativeLib {
     external fun getSystemInfoNative(): String
 
     @JvmStatic
+    external fun getHomeSnapshotNative(): String
+
+    @JvmStatic
     external fun getGpuCapabilitiesNative(): String
 
     @JvmStatic
@@ -75,6 +78,10 @@ object NativeLib {
 
     fun safeGetSystemInfo(): String = runCatching {
         if (isLoaded) getSystemInfoNative() else "{}"
+    }.getOrDefault("{}")
+
+    fun safeGetHomeSnapshot(): String = runCatching {
+        if (isLoaded) getHomeSnapshotNative() else "{}"
     }.getOrDefault("{}")
 
     fun safeGetGpuCapabilities(): String = runCatching {
