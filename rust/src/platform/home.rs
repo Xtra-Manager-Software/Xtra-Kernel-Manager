@@ -170,7 +170,7 @@ fn normalize_temperature_to_celsius(value: i64) -> f32 {
     let magnitude = value.unsigned_abs() as f32;
     let divisor = if magnitude >= 10_000.0 {
         1_000.0
-    } else if magnitude > 100.0 || (value < 0 && magnitude > 10.0) {
+    } else if magnitude >= 100.0 || (value < 0 && magnitude > 10.0) {
         10.0
     } else {
         1.0
@@ -241,6 +241,7 @@ mod tests {
     fn normalizes_battery_temperature_in_degrees_deci_and_milli_celsius() {
         assert_eq!(normalize_temperature_to_celsius(34), 34.0);
         assert_eq!(normalize_temperature_to_celsius(340), 34.0);
+        assert_eq!(normalize_temperature_to_celsius(100), 10.0);
         assert_eq!(normalize_temperature_to_celsius(34_000), 34.0);
         assert_eq!(normalize_temperature_to_celsius(-50), -5.0);
     }
