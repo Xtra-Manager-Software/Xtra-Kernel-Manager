@@ -41,6 +41,7 @@ object HomeSnapshotRepository {
             processor = HomeProcessorInfo(
                 model = processor?.nonBlank("model")
                     ?.takeUnless { it.equals("Unknown", true) }.orEmpty(),
+                marketingName = processor?.nonBlank("marketing_name").orEmpty(),
                 manufacturer = processor?.nonBlank("manufacturer").orEmpty(),
                 coreCount = processor?.optIntOrNull("core_count")
                     ?: Runtime.getRuntime().availableProcessors().takeIf { it > 0 },

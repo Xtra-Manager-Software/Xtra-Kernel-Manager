@@ -19,6 +19,7 @@ data class HomeDeviceInfo(
 
 data class HomeProcessorInfo(
     val model: String = "",
+    val marketingName: String = "",
     val manufacturer: String = "",
     val coreCount: Int? = null,
     val gpuModel: String = "",

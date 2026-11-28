@@ -49,17 +49,18 @@ fun ProcessorCard(
             ) {
                 ExpressiveCardHeader(
                     category = "PROCESSOR",
-                    tag = info.coreCount?.takeIf { it > 0 }?.let { "$it cores" },
                 )
 
                 Spacer(modifier = Modifier.height(4.dp))
 
                 Text(
-                    text = info.model.ifBlank { "Processor unavailable" },
+                    text = info.marketingName.ifBlank {
+                        info.model.ifBlank { "Processor unavailable" }
+                    },
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.ExtraBold,
                     color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
 

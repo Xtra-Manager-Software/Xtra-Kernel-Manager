@@ -27,6 +27,7 @@ struct DeviceInfo {
 #[derive(Debug, Default, Serialize)]
 struct ProcessorInfo {
     model: String,
+    marketing_name: String,
     manufacturer: String,
     core_count: Option<i64>,
     gpu_model: String,
@@ -80,7 +81,8 @@ pub fn collect_home_snapshot() -> HomeSnapshot {
         },
         processor: ProcessorInfo {
             model: cpu::get_cpu_model().to_string(),
-            manufacturer: property(&["ro.soc.manufacturer"]),
+            marketing_name: resolve_soc_marketing_name(cpu::get_cpu_model()),
+            manufacturer: property(&["ro.soc.manufacturer", "ro.hardware.soc.manufacturer"]),
             core_count: (core_count > 0).then_some(core_count as i64),
             gpu_model: gpu::get_gpu_info().1.clone(),
         },
@@ -96,6 +98,113 @@ pub fn collect_home_snapshot() -> HomeSnapshot {
                 .filter(|level| *level > 0),
         },
         battery: read_battery(Path::new("/sys/class/power_supply")),
+    }
+}
+
+fn resolve_soc_marketing_name(model: &str) -> String {
+    const MARKETING_NAME_PROPERTIES: &[&str] = &[
+        "ro.soc.model",
+        "ro.soc.marketing_name",
+        "ro.soc.name",
+        "ro.vendor.soc.model",
+        "ro.vendor.soc.model.name",
+        "ro.vendor.soc.model.external_name",
+        "ro.vendor.soc.model.part_name",
+        "ro.vendor.soc.marketing_name",
+        "ro.vendor.soc.name",
+        "ro.vendor.qti.soc_marketing_name",
+        "ro.vendor.qti.soc_model",
+        "ro.vendor.qti.soc_name",
+        "ro.vendor.mediatek.soc_marketing_name",
+        "ro.vendor.mediatek.soc_model",
+        "ro.vendor.mediatek.soc_name",
+        "ro.vendor.mtk.soc_marketing_name",
+        "ro.vendor.mtk.soc_model",
+        "ro.vendor.mtk.soc_name",
+        "ro.hardware.chipname",
+        "ro.chipname",
+        "ro.mediatek.soc_name",
+        "ro.mediatek.platform",
+    ];
+
+    let property_name = MARKETING_NAME_PROPERTIES
+        .iter()
+        .filter_map(|key| common::get_system_property(key))
+        .map(|value| value.trim().to_string())
+        .find(|value| is_commercial_soc_name(value));
+
+    let model_candidates = [
+        model.to_string(),
+        property(&[
+            "ro.vendor.soc.model",
+            "ro.vendor.qti.soc_model",
+            "ro.vendor.mediatek.soc_model",
+            "ro.vendor.mtk.soc_model",
+            "ro.vendor.mediatek.platform",
+            "ro.mediatek.platform",
+            "ro.hardware.chipname",
+            "ro.chipname",
+            "ro.board.platform",
+        ]),
+    ];
+
+    property_name
+        .or_else(|| {
+            model_candidates
+                .iter()
+                .find_map(|candidate| known_soc_marketing_name(candidate))
+                .map(str::to_string)
+        })
+        .unwrap_or_default()
+}
+
+fn is_commercial_soc_name(value: &str) -> bool {
+    let value = value.to_ascii_lowercase();
+    [
+        "snapdragon",
+        "dimensity",
+        "helio",
+        "exynos",
+        "kirin",
+        "tensor",
+        "bionic",
+        "unisoc tiger",
+    ]
+    .iter()
+    .any(|brand| value.contains(brand))
+}
+
+fn known_soc_marketing_name(model: &str) -> Option<&'static str> {
+    let model: String = model
+        .chars()
+        .filter(|character| character.is_ascii_alphanumeric())
+        .flat_map(char::to_uppercase)
+        .collect();
+
+    match model.as_str() {
+        value if value.starts_with("SM7475") => Some("Snapdragon 7+ Gen 2"),
+        value if value.starts_with("SM7435") => Some("Snapdragon 7s Gen 2"),
+        value if value.starts_with("SM7450") => Some("Snapdragon 7 Gen 1"),
+        value if value.starts_with("SM7550") => Some("Snapdragon 7 Gen 3"),
+        value if value.starts_with("SM7675") => Some("Snapdragon 7+ Gen 3"),
+        value if value.starts_with("SM8635") => Some("Snapdragon 8s Gen 3"),
+        value if value.starts_with("SM8450") => Some("Snapdragon 8 Gen 1"),
+        value if value.starts_with("SM8475") => Some("Snapdragon 8+ Gen 1"),
+        value if value.starts_with("SM8550") => Some("Snapdragon 8 Gen 2"),
+        value if value.starts_with("SM8650") => Some("Snapdragon 8 Gen 3"),
+        value if value.starts_with("SM8750") => Some("Snapdragon 8 Elite"),
+        value if value.starts_with("SM8850") => Some("Snapdragon 8 Elite Gen 5"),
+        value if value.starts_with("SM6450") => Some("Snapdragon 6 Gen 1"),
+        value if value.starts_with("SM8350") => Some("Snapdragon 888"),
+        value if value.starts_with("SM8250") => Some("Snapdragon 865"),
+        value if value.starts_with("MT6897") => Some("Dimensity 8300"),
+        value if value.starts_with("MT6899") => Some("Dimensity 8400"),
+        value if value.starts_with("MT6983") => Some("Dimensity 9000"),
+        value if value.starts_with("MT6985") => Some("Dimensity 9200"),
+        value if value.starts_with("MT6989") => Some("Dimensity 9300"),
+        value if value.starts_with("MT6991") => Some("Dimensity 9400"),
+        value if value.starts_with("MT6993") => Some("Dimensity 9500"),
+        _ => None,
     }
 }
 
@@ -287,8 +396,35 @@ mod tests {
         let json = serde_json::to_value(HomeSnapshot::default()).unwrap();
         assert_eq!(json["device"]["device_name"], "");
         assert!(json["processor"]["core_count"].is_null());
+        assert_eq!(json["processor"]["marketing_name"], "");
         assert!(json["operating_system"]["api_level"].is_null());
         assert!(json["battery"]["level_percent"].is_null());
         assert!(json["battery"]["is_charging"].is_null());
+    }
+
+    #[test]
+    fn resolves_marketing_names_from_known_qualcomm_and_mediatek_soc_codes() {
+        assert_eq!(
+            known_soc_marketing_name("SM7475"),
+            Some("Snapdragon 7+ Gen 2")
+        );
+        assert_eq!(
+            known_soc_marketing_name("SM7475-AB"),
+            Some("Snapdragon 7+ Gen 2")
+        );
+        assert_eq!(known_soc_marketing_name("MT6989"), Some("Dimensity 9300"));
+        assert_eq!(
+            known_soc_marketing_name("MT6899W/CZA"),
+            Some("Dimensity 8400")
+        );
+        assert_eq!(known_soc_marketing_name("SM9999"), None);
+    }
+
+    #[test]
+    fn rejects_soc_platform_codenames_as_commercial_names() {
+        assert!(!is_commercial_soc_name("ukee"));
+        assert!(!is_commercial_soc_name("SM7475"));
+        assert!(is_commercial_soc_name("Snapdragon 7+ Gen 2"));
+        assert!(is_commercial_soc_name("Dimensity 9300"));
     }
 }
