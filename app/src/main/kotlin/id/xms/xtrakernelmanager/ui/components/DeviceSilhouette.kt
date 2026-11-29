@@ -228,7 +228,7 @@ private fun loadWallpaper(context: android.content.Context): ImageBitmap? {
             }
         }
 
-        // 2. Try drawable / peekDrawable
+        // 2. Try drawable / peekDrawable where the platform still permits access
         val drawable = try {
             wallpaperManager.drawable ?: wallpaperManager.peekDrawable()
         } catch (_: Throwable) {
@@ -244,6 +244,26 @@ private fun loadWallpaper(context: android.content.Context): ImageBitmap? {
                 drawable.toBitmap(width = targetWidth, height = targetHeight)
             }
             return bitmap.asImageBitmap()
+        }
+
+        // Android 14+ restricts access to the current wallpaper for regular apps.
+        // Keep the mockup image-filled with the device's built-in wallpaper instead
+        // of falling back to a flat theme gradient when the active file is private.
+        val builtInDrawable = try {
+            wallpaperManager.getBuiltInDrawable(
+                180,
+                240,
+                true,
+                0.5f,
+                0.5f,
+                WallpaperManager.FLAG_SYSTEM,
+            )
+        } catch (_: Throwable) {
+            null
+        }
+
+        if (builtInDrawable != null) {
+            return builtInDrawable.toBitmap(width = 180, height = 240).asImageBitmap()
         }
 
         null
