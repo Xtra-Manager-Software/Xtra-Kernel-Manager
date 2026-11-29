@@ -11,7 +11,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -29,6 +32,9 @@ fun DisplayCard(
     info: HomeDisplayInfo,
     onClick: () -> Unit = {},
 ) {
+    val mascotState = rememberDisplayMascotState()
+    val landingImpact by rememberDisplayImpact(mascotState)
+
     ExpressiveCard(
         modifier = modifier.oneUiSharedBounds(SHARED_KEY_DISPLAY_HERO),
         onClick = onClick,
@@ -39,11 +45,18 @@ fun DisplayCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(contentAlignment = Alignment.Center) {
-                AnimatedDisplayMockup()
+                AnimatedDisplayMockup(state = mascotState)
             }
 
             Column(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .graphicsLayer {
+                        translationX = (landingImpact * 1.2f).dp.toPx()
+                        translationY = (-landingImpact * 0.8f).dp.toPx()
+                        rotationZ = landingImpact * 0.35f
+                        transformOrigin = TransformOrigin(0f, 0.5f)
+                    },
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 ExpressiveCardHeader(
