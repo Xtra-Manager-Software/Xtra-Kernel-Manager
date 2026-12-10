@@ -27,7 +27,7 @@ compose-icons = "1.1.1"
 haze = "1.7.3"
 
 # Hilt
-hilt = "2.60.1"
+hilt = "2.61"
 hilt-navigation-compose = "1.4.0"
 
 # DataStore
