@@ -181,7 +181,7 @@ fun XkmClickableSettingItem(
     title: String,
     subtitle: String,
     onClick: () -> Unit,
-    icon: ImageVector,
+    icon: ImageVector?,
     shape: Shape = MaterialTheme.shapes.large,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
@@ -208,18 +208,20 @@ fun XkmClickableSettingItem(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = iconContainerColor,
-                modifier = Modifier.size(44.dp),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = iconTint,
-                        modifier = Modifier.size(22.dp),
-                    )
+            if (icon != null) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = iconContainerColor,
+                    modifier = Modifier.size(44.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = iconTint,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
                 }
             }
 

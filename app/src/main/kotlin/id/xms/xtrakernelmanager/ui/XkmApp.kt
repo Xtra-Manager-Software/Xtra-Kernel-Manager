@@ -78,7 +78,7 @@ fun XkmApp() {
           currentScreen = when {
               currentScreen in mainTabs -> "home"
               currentScreen.startsWith("cpu-cluster-") -> "cpu"
-              currentScreen in setOf("cpu", "memory", "display-tuning", "power") -> "tuning"
+               currentScreen in setOf("cpu", "gpu", "memory", "display-tuning", "power") -> "tuning"
               else -> previousScreen
           }
     }
@@ -127,7 +127,7 @@ fun XkmApp() {
                                         "display" -> DisplayScreen(
                                             onNavigateBack = { currentScreen = previousScreen },
                                         )
-                                        "tuning", "cpu", "memory", "display-tuning", "power" -> TuningScreen(
+                                        "tuning", "cpu", "gpu", "memory", "display-tuning", "power" -> TuningScreen(
                                             route = screen,
                                             onNavigate = { currentScreen = it },
                                             onNavigateBack = {

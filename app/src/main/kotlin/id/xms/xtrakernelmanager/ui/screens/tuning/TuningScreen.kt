@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.DeveloperBoard
 import androidx.compose.material.icons.rounded.DisplaySettings
+import androidx.compose.material.icons.rounded.DeviceThermostat
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.PowerSettingsNew
@@ -58,9 +59,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -77,7 +81,12 @@ import id.xms.xtrakernelmanager.ui.components.XkmPullToRefreshIndicator
 import id.xms.xtrakernelmanager.ui.components.XkmSectionHeading
 import id.xms.xtrakernelmanager.ui.components.XkmSliderSettingItem
 import id.xms.xtrakernelmanager.ui.components.XkmSwitchSettingItem
+import id.xms.xtrakernelmanager.ui.components.StatusBadge
+import id.xms.xtrakernelmanager.ui.components.StatusTone
+import id.xms.xtrakernelmanager.ui.components.WavyCircularProgressIndicator
+import id.xms.xtrakernelmanager.ui.components.WavyLinearProgressIndicator
 import id.xms.xtrakernelmanager.ui.components.itemShapeFor
+import id.xms.xtrakernelmanager.ui.screens.info.components.GpuDomainCard
 import id.xms.xtrakernelmanager.ui.theme.GoogleSansRounded
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -97,6 +106,7 @@ fun TuningScreen(
     val pageTitle = when {
         route.startsWith("cpu-cluster-") -> "CPU Cluster ${route.removePrefix("cpu-cluster-")}"
         route == "cpu" -> "CPU"
+        route == "gpu" -> "GPU Monitor"
         route == "memory" -> "Memory & Storage"
         route == "display-tuning" -> "Display & Touch"
         route == "power" -> "Power & Maintenance"
@@ -146,7 +156,9 @@ fun TuningScreen(
                     modifier = Modifier.semantics { heading() },
                 )
                 Text(
-                    text = if (uiState.snapshot.hasRootAccess) {
+                    text = if (route == "gpu") {
+                        "Read-only GPU hardware details"
+                    } else if (uiState.snapshot.hasRootAccess) {
                         "Direct sysfs & Binder controls"
                     } else {
                         "Read-only mode (root required for writes)"
@@ -310,10 +322,10 @@ private fun TuningContent(
                 item(key = "domains") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         XkmSectionHeading(title = "Controls", subtitle = "Choose a system area to manage.")
-                        ExpressiveList(count = 4) { index ->
+                        ExpressiveList(count = 5) { index ->
                             val title: String
                             val subtitle: String
-                            val icon: androidx.compose.ui.graphics.vector.ImageVector
+                            val icon: androidx.compose.ui.graphics.vector.ImageVector?
                             val destination: String
                             when (index) {
                                 0 -> {
@@ -323,12 +335,18 @@ private fun TuningContent(
                                     destination = "cpu"
                                 }
                                 1 -> {
+                                    title = "GPU Monitor"
+                                    subtitle = "Load, clock and temperature"
+                                    icon = Icons.Rounded.Speed
+                                    destination = "gpu"
+                                }
+                                2 -> {
                                     title = "Memory & Storage"
                                     subtitle = "Swappiness, zRAM and flash maintenance"
                                     icon = Icons.Rounded.Memory
                                     destination = "memory"
                                 }
-                                2 -> {
+                                3 -> {
                                     title = "Display & Touch"
                                     subtitle = "Refresh rate and touch polling"
                                     icon = Icons.Rounded.DisplaySettings
@@ -337,7 +355,7 @@ private fun TuningContent(
                                 else -> {
                                     title = "Power & Maintenance"
                                     subtitle = "Power modes and system maintenance"
-                                    icon = Icons.Rounded.PowerSettingsNew
+                                    icon = null
                                     destination = "power"
                                 }
                             }
@@ -346,7 +364,7 @@ private fun TuningContent(
                                 subtitle = subtitle,
                                 showChevron = true,
                                 icon = icon,
-                                shape = itemShapeFor(index, 4),
+                                shape = itemShapeFor(index, 5),
                                 onClick = { onNavigate(destination) },
                             )
                         }
@@ -355,6 +373,9 @@ private fun TuningContent(
             }
             route == "cpu" -> item(key = "cpu") {
                 CpuClusterSection(snap.telemetry.clusters, canWrite, onEditCluster)
+            }
+            route == "gpu" -> item(key = "gpu") {
+                GpuTelemetrySection(snap)
             }
             route.startsWith("cpu-cluster-") -> {
                 val clusterNumber = route.removePrefix("cpu-cluster-").toIntOrNull()
@@ -441,78 +462,305 @@ private fun CapabilityWarningCard(snap: TuningSnapshot) {
 
 @Composable
 private fun LiveTuningMetricsRow(snap: TuningSnapshot) {
-    val cpuLoadText = if (snap.telemetry.coreCount > 0) {
-        "${"%.1f".format(Locale.ROOT, snap.telemetry.cpuLoadPct)}%"
-    } else {
-        "Unavailable"
+    val telemetry = snap.telemetry
+    val telemetryAvailable = telemetry.rawJson != "{}"
+    val headroom = snap.thermalHeadroom.takeIf { it.isFinite() && it >= 0f }
+    val tone = when (snap.thermalStatusCode) {
+        0, 1 -> StatusTone.SUCCESS
+        2 -> StatusTone.WARNING
+        in 3..6 -> StatusTone.ERROR
+        else -> StatusTone.OUTLINE
     }
-    val thermalText = if (snap.telemetry.cpuTempC > 0f) {
-        "${"%.1f".format(Locale.ROOT, snap.telemetry.cpuTempC)} °C"
-    } else {
-        snap.thermalStatusLabel
-    }
-    val refreshText = if (snap.activeRefreshRateHz > 0) {
-        "${snap.activeRefreshRateHz} Hz"
-    } else {
-        "Unavailable"
+    val thermalColor = when (tone) {
+        StatusTone.WARNING -> MaterialTheme.colorScheme.tertiary
+        StatusTone.ERROR -> MaterialTheme.colorScheme.error
+        else -> MaterialTheme.colorScheme.primary
     }
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        QuickMetricTile(
-            label = "CPU Load",
-            value = cpuLoadText,
-            modifier = Modifier.weight(1f),
-        )
-        QuickMetricTile(
-            label = "Thermal",
-            value = thermalText,
-            modifier = Modifier.weight(1f),
-        )
-        QuickMetricTile(
-            label = "Display",
-            value = refreshText,
-            modifier = Modifier.weight(1f),
-        )
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Surface(
+            shape = MaterialTheme.shapes.extraLarge,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        ) {
+            Column(
+                modifier = Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.DeviceThermostat,
+                        contentDescription = null,
+                        tint = thermalColor,
+                    )
+                    Text(
+                        text = "Thermal Insight",
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    StatusBadge(label = snap.thermalStatusLabel, tone = tone)
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(18.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(124.dp)
+                            .semantics {
+                                if (headroom != null) {
+                                    progressBarRangeInfo = ProgressBarRangeInfo(
+                                        headroom.coerceIn(0f, 1f),
+                                        0f..1f,
+                                    )
+                                }
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        WavyCircularProgressIndicator(
+                            progress = headroom ?: 0f,
+                            size = 124.dp,
+                            strokeWidth = 11.dp,
+                            indicatorColor = thermalColor,
+                            trackColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        )
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = headroom?.let { "${(it * 100).roundToInt()}%" } ?: "--",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Black,
+                                color = thermalColor,
+                            )
+                            Text("Headroom", style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        TuningStatRow(
+                            "CPU",
+                            temperatureText(telemetry.cpuTempC),
+                            Icons.Rounded.DeveloperBoard,
+                        )
+                        TuningStatRow(
+                            "GPU",
+                            temperatureText(telemetry.gpuTempC),
+                            Icons.Rounded.Speed,
+                        )
+                        TuningStatRow(
+                            "Display",
+                            snap.activeRefreshRateHz.takeIf { it > 0 }?.let { "$it Hz" } ?: "Unavailable",
+                            Icons.Rounded.DisplaySettings,
+                        )
+                    }
+                }
+            }
+        }
+
+        Surface(
+            shape = MaterialTheme.shapes.extraLarge,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        ) {
+            Column(
+                modifier = Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp),
+            ) {
+                Text(
+                    text = "Resource Usage",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                UsageMeterRow(
+                    label = "CPU load",
+                    value = if (telemetryAvailable && telemetry.coreCount > 0) {
+                        "${"%.1f".format(Locale.ROOT, telemetry.cpuLoadPct)}%"
+                    } else "Unavailable",
+                    progress = if (telemetryAvailable && telemetry.coreCount > 0) {
+                        telemetry.cpuLoadPct / 100f
+                    } else null,
+                    icon = Icons.Rounded.DeveloperBoard,
+                )
+                UsageMeterRow(
+                    label = "GPU load",
+                    value = if (telemetryAvailable && telemetry.gpuModel.isNotBlank()) {
+                        "${telemetry.gpuLoadPct}%"
+                    } else "Unavailable",
+                    progress = if (telemetryAvailable && telemetry.gpuModel.isNotBlank()) {
+                        telemetry.gpuLoadPct / 100f
+                    } else null,
+                    icon = Icons.Rounded.Speed,
+                )
+                UsageMeterRow(
+                    label = "Memory",
+                    value = if (telemetryAvailable && telemetry.memTotalMb > 0) {
+                        "${formatGigabytes(telemetry.memUsedMb)} / ${formatGigabytes(telemetry.memTotalMb)} GB"
+                    } else "Unavailable",
+                    progress = if (telemetry.memTotalMb > 0) {
+                        telemetry.memUsedMb.toFloat() / telemetry.memTotalMb
+                    } else null,
+                    icon = Icons.Rounded.Memory,
+                )
+                if (telemetry.zramTotalMb > 0) {
+                    UsageMeterRow(
+                        label = "zRAM",
+                        value = "${telemetry.zramUsedMb} / ${telemetry.zramTotalMb} MB",
+                        progress = telemetry.zramUsedMb.toFloat() / telemetry.zramTotalMb,
+                        icon = Icons.Rounded.Storage,
+                    )
+                }
+            }
+        }
     }
 }
 
 @Composable
-private fun QuickMetricTile(
-    label: String,
-    value: String,
-    modifier: Modifier = Modifier,
-) {
+private fun GpuTelemetrySection(snap: TuningSnapshot) {
+    val telemetry = snap.telemetry
+    val available = telemetry.rawJson != "{}"
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        GpuInsightCard(snap)
+        GpuDomainCard(data = snap.gpu)
+    }
+}
+
+@Composable
+private fun GpuInsightCard(snap: TuningSnapshot) {
+    val telemetry = snap.telemetry
+    val hasGpu = telemetry.rawJson != "{}" && telemetry.gpuModel.isNotBlank()
+    val progress = telemetry.gpuLoadPct.coerceIn(0, 100) / 100f
+
     Surface(
-        modifier = modifier,
-        shape = MaterialTheme.shapes.medium,
+        shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            XkmSectionHeading(title = "GPU Status", subtitle = "Live load and hardware telemetry.")
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(18.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(112.dp)
+                        .semantics {
+                            if (hasGpu) progressBarRangeInfo = ProgressBarRangeInfo(progress, 0f..1f)
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    WavyCircularProgressIndicator(
+                        progress = if (hasGpu) progress else 0f,
+                        size = 112.dp,
+                        strokeWidth = 10.dp,
+                        indicatorColor = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    )
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = if (hasGpu) "${telemetry.gpuLoadPct.coerceIn(0, 100)}%" else "--",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Black,
+                        )
+                        Text("GPU Load", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    TuningStatRow("GPU", telemetry.gpuModel.ifBlank { "Unavailable" }, Icons.Rounded.Speed)
+                    TuningStatRow("Vendor", telemetry.gpuVendor.ifBlank { "Unavailable" }, Icons.Rounded.DeveloperBoard)
+                    TuningStatRow(
+                        "Clock",
+                        telemetry.gpuFreqMhz.takeIf { it > 0 }?.let { "$it MHz" } ?: "Unavailable",
+                        Icons.Rounded.Tune,
+                    )
+                    TuningStatRow("Temperature", temperatureText(telemetry.gpuTempC), Icons.Rounded.DeviceThermostat)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TuningStatRow(label: String, value: String, icon: ImageVector) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(18.dp),
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleMedium,
-                fontFamily = GoogleSansRounded,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
+                value,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
     }
 }
+
+@Composable
+private fun UsageMeterRow(
+    label: String,
+    value: String,
+    progress: Float?,
+    icon: ImageVector,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = label,
+                modifier = Modifier.weight(1f).padding(start = 9.dp),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(value, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (progress != null) {
+            WavyLinearProgressIndicator(
+                progress = progress.coerceIn(0f, 1f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics {
+                        progressBarRangeInfo = ProgressBarRangeInfo(progress.coerceIn(0f, 1f), 0f..1f)
+                    },
+                strokeWidth = 7.dp,
+                amplitude = 2.dp,
+                indicatorColor = MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+            )
+        } else {
+            Text("Usage unavailable", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+private fun temperatureText(value: Float): String =
+    value.takeIf { it.isFinite() && it > 0f }?.let { "${"%.1f".format(Locale.ROOT, it)} °C" } ?: "Unavailable"
+
+private fun formatGigabytes(valueMb: Long): String =
+    "%.1f".format(Locale.ROOT, valueMb / 1024f)
 
 @Composable
 private fun CpuClusterSection(

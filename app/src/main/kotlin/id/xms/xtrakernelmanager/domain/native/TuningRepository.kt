@@ -22,6 +22,7 @@ data class TuningSnapshot(
     val isNativeLoaded: Boolean = false,
     val hasRootAccess: Boolean = false,
     val telemetry: TelemetryDomainData = TelemetryDomainData(),
+    val gpu: GpuDomainData = GpuDomainData(),
     val activeRefreshRateHz: Int = 0,
     val supportedRefreshRatesHz: List<Int> = emptyList(),
     val highTouchPollingSupported: Boolean = false,
@@ -60,6 +61,7 @@ object TuningRepository {
         val hasRoot = runCatching { RootManager.isRootAvailable() }.getOrDefault(false)
 
         val telemetry = NativeInfoRepository.parseTelemetry(NativeLib.safeGetTelemetry())
+        val gpu = NativeInfoRepository.parseGpu(NativeLib.safeGetGpuCapabilities())
         val drm = NativeInfoRepository.parseDrm(NativeLib.safeGetDrmSecurity())
         val modules = NativeInfoRepository.parseModules(NativeLib.safeListLoadedModules())
         val storage = NativeInfoRepository.parseStorageHealth(NativeLib.safeGetStorageLifeTime())
@@ -84,6 +86,7 @@ object TuningRepository {
             isNativeLoaded = isLoaded,
             hasRootAccess = hasRoot,
             telemetry = telemetry,
+            gpu = gpu,
             activeRefreshRateHz = activeRate,
             supportedRefreshRatesHz = combinedRates,
             highTouchPollingSupported = touchSupported,
