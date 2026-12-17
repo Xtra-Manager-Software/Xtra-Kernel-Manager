@@ -1,9 +1,11 @@
 package id.xms.xtrakernelmanager.domain.native
 
-/**
- * Domain models holding parsed and raw JNI telemetry and subsystem information.
- */
+import androidx.compose.runtime.Immutable
 
+/**
+ * Immutable domain models holding parsed and raw JNI telemetry and subsystem information.
+ */
+@Immutable
 data class MetricItem(
     val label: String,
     val value: String,
@@ -11,6 +13,36 @@ data class MetricItem(
     val isMonospace: Boolean = false,
 )
 
+@Immutable
+data class CpuClusterData(
+    val clusterNumber: Int,
+    val cores: List<Int>,
+    val maxFreqKhz: Int,
+    val minFreqKhz: Int,
+    val curMinFreqKhz: Int,
+    val curMaxFreqKhz: Int,
+    val governor: String,
+    val availableGovernors: List<String>,
+    val policyPath: String,
+)
+
+@Immutable
+data class CpuCoreData(
+    val coreNumber: Int,
+    val online: Boolean,
+    val currentFreqKhz: Int,
+    val minFreqKhz: Int,
+    val maxFreqKhz: Int,
+    val governor: String,
+)
+
+@Immutable
+data class ThermalZoneData(
+    val zoneType: String,
+    val tempC: Float,
+)
+
+@Immutable
 data class TelemetryDomainData(
     val rawJson: String = "{}",
     val timestampMs: Long = 0L,
@@ -18,6 +50,8 @@ data class TelemetryDomainData(
     val cpuLoadPct: Float = 0f,
     val coreCount: Int = 0,
     val clusterCount: Int = 0,
+    val clusters: List<CpuClusterData> = emptyList(),
+    val cores: List<CpuCoreData> = emptyList(),
     val gpuModel: String = "",
     val gpuVendor: String = "",
     val gpuFreqMhz: Int = 0,
@@ -36,13 +70,19 @@ data class TelemetryDomainData(
     val cpuTempC: Float = 0f,
     val gpuTempC: Float = 0f,
     val thermalZonesCount: Int = 0,
+    val thermalZones: List<ThermalZoneData> = emptyList(),
     val foregroundApp: String? = null,
     val metrics: List<MetricItem> = emptyList(),
 )
 
+@Immutable
 data class SystemDomainData(
     val rawJson: String = "{}",
     val brand: String = "",
+    val deviceModel: String = "",
+    val deviceName: String = "",
+    val deviceCodename: String = "",
+    val board: String = "",
     val hardware: String = "",
     val socManufacturer: String = "",
     val socModel: String = "",
@@ -55,6 +95,7 @@ data class SystemDomainData(
     val activeSlot: String = "",
     val verifiedBootState: String = "",
     val bootloaderStatus: String = "",
+    val instructionSets: List<String> = emptyList(),
     val projectTreble: Boolean = false,
     val projectMainline: Boolean = false,
     val dynamicPartitions: Boolean = false,
@@ -62,6 +103,7 @@ data class SystemDomainData(
     val metrics: List<MetricItem> = emptyList(),
 )
 
+@Immutable
 data class GpuDomainData(
     val rawJson: String = "{}",
     val vendor: String = "",
@@ -69,6 +111,9 @@ data class GpuDomainData(
     val driverVersion: String = "",
     val driverInfo: String = "",
     val vulkanApiVersion: String = "",
+    val openglEsVersion: String = "",
+    val computeUnits: Int = 0,
+    val onChipMemory: String = "",
     val rayTracing: Boolean = false,
     val meshShaders: Boolean = false,
     val variableRateShading: Boolean = false,
@@ -77,6 +122,7 @@ data class GpuDomainData(
     val metrics: List<MetricItem> = emptyList(),
 )
 
+@Immutable
 data class DrmDomainData(
     val rawJson: String = "{}",
     val widevineAvailable: Boolean = false,
@@ -95,6 +141,7 @@ data class DrmDomainData(
     val metrics: List<MetricItem> = emptyList(),
 )
 
+@Immutable
 data class SensorsDomainData(
     val rawJson: String = "{}",
     val hardwareSensorsCount: Int = 0,
@@ -105,6 +152,7 @@ data class SensorsDomainData(
     val metrics: List<MetricItem> = emptyList(),
 )
 
+@Immutable
 data class NpuDomainData(
     val rawJson: String = "{}",
     val isAvailable: Boolean = false,
@@ -117,6 +165,7 @@ data class NpuDomainData(
     val metrics: List<MetricItem> = emptyList(),
 )
 
+@Immutable
 data class MediaDomainData(
     val rawJson: String = "{}",
     val videoDecodersCount: Int = 0,
@@ -127,6 +176,7 @@ data class MediaDomainData(
     val metrics: List<MetricItem> = emptyList(),
 )
 
+@Immutable
 data class NetworkDomainData(
     val rawJson: String = "{}",
     val wifiSsid: String = "",
@@ -139,6 +189,7 @@ data class NetworkDomainData(
     val metrics: List<MetricItem> = emptyList(),
 )
 
+@Immutable
 data class LoadedModuleItem(
     val name: String,
     val sizeBytes: Long,
@@ -148,6 +199,7 @@ data class LoadedModuleItem(
     val usedBy: List<String> = emptyList(),
 )
 
+@Immutable
 data class ModulesDomainData(
     val rawJson: String = "{}",
     val totalCount: Int = 0,
@@ -158,14 +210,34 @@ data class ModulesDomainData(
     val modules: List<LoadedModuleItem> get() = topModules
 }
 
+@Immutable
 data class FpsDomainData(
     val rawJson: String = "{}",
     val currentFps: Float = -1f,
+    val frameTimeMs: Float = 0f,
+    val jankCount: Int = 0,
     val isEbpfAttached: Boolean = false,
     val dropCause: String = "",
     val metrics: List<MetricItem> = emptyList(),
 )
 
+@Immutable
+data class StorageHealthData(
+    val isSupported: Boolean = false,
+    val lifetimeTypeAPct: Int = -1,
+    val lifetimeTypeBPct: Int = -1,
+    val eolStatus: String = "",
+)
+
+@Immutable
+data class KernelCrashData(
+    val tag: String,
+    val timestampMs: Long,
+    val summary: String,
+    val source: String,
+)
+
+@Immutable
 data class AllNativeDomainsSnapshot(
     val isNativeLoaded: Boolean = false,
     val telemetry: TelemetryDomainData = TelemetryDomainData(),

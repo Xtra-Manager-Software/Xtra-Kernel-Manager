@@ -38,6 +38,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,34 +49,43 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
-import androidx.compose.ui.unit.sp
-import id.xms.xtrakernelmanager.domain.device.DeviceInfoResolver
 import id.xms.xtrakernelmanager.domain.device.DisplayDetailSpec
+import id.xms.xtrakernelmanager.domain.native.LiveSpecMappers
 import id.xms.xtrakernelmanager.ui.components.ExpressiveInfoCard
 import id.xms.xtrakernelmanager.ui.components.ExpressiveSectionHeader
+import id.xms.xtrakernelmanager.ui.components.XkmLoadingIndicator
 import id.xms.xtrakernelmanager.ui.screens.display.components.DisplayMetricTile
 import id.xms.xtrakernelmanager.ui.screens.display.components.DisplayModesDialog
 import id.xms.xtrakernelmanager.ui.screens.display.components.HeroPanelCard
+import id.xms.xtrakernelmanager.ui.theme.GoogleSansRounded
 
 @Composable
 fun DisplayScreen(
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier,
-    spec: DisplayDetailSpec = remember { DeviceInfoResolver.resolveDisplayDetailSpec() },
+    initialSpec: DisplayDetailSpec? = null,
 ) {
     BackHandler(enabled = true) {
         onNavigateBack()
     }
 
+    val context = LocalContext.current.applicationContext
+    var spec by remember { mutableStateOf(initialSpec) }
     var showModesDialog by remember { mutableStateOf(false) }
 
-    // One UI "Scroll" pattern: the pinned header collapses smoothly with the
-    // scroll position — padding tightens, the title scales down, and the
-    // subtitle folds away — then expands back when the list returns to top.
+    LaunchedEffect(Unit) {
+        if (initialSpec == null) {
+            spec = LiveSpecMappers.loadDisplayDetail(context)
+        }
+    }
+
     val listState = rememberLazyListState()
     val headerCollapseProgress by remember {
         derivedStateOf {
@@ -92,7 +102,6 @@ fun DisplayScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
-        // --- 1. TOP PINNED HEADER AREA ---
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -112,32 +121,33 @@ fun DisplayScreen(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     contentColor = MaterialTheme.colorScheme.onSurface,
                 ),
-                modifier = Modifier.size(42.dp),
+                modifier = Modifier.size(48.dp),
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                     contentDescription = "Back",
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(22.dp),
                 )
             }
 
-            Spacer(modifier = Modifier.width(14.dp))
+            Spacer(modifier = Modifier.width(12.dp))
 
             Column {
                 Text(
                     text = "Display",
-                    style = MaterialTheme.typography.headlineMedium.copy(
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 24.sp,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    ),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontFamily = GoogleSansRounded,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.graphicsLayer {
-                        scaleX = 1f - 0.12f * headerCollapseProgress
-                        scaleY = 1f - 0.12f * headerCollapseProgress
-                        transformOrigin = TransformOrigin(pivotFractionX = 0f, pivotFractionY = 0.5f)
-                    },
+                    modifier = Modifier
+                        .semantics { heading() }
+                        .graphicsLayer {
+                            scaleX = 1f - 0.12f * headerCollapseProgress
+                            scaleY = 1f - 0.12f * headerCollapseProgress
+                            transformOrigin = TransformOrigin(pivotFractionX = 0f, pivotFractionY = 0.5f)
+                        },
                 )
                 Box(
                     modifier = Modifier
@@ -158,7 +168,6 @@ fun DisplayScreen(
             }
         }
 
-        // --- 2. FOREGROUND SHEET ---
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
@@ -166,149 +175,157 @@ fun DisplayScreen(
             shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
             color = MaterialTheme.colorScheme.surfaceContainer,
         ) {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-                contentPadding = WindowInsets.navigationBars.asPaddingValues().let { navInsets ->
-                    PaddingValues(
-                        top = 16.dp,
-                        bottom = 32.dp + navInsets.calculateBottomPadding(),
-                    )
-                },
-            ) {
-                // 1. Reusable Hero Panel Card — collapses in sync with the header
-                item(key = "hero_panel_card") {
-                    HeroPanelCard(
-                        spec = spec,
-                        collapseProgress = headerCollapseProgress,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+            val currentSpec = spec
+            if (currentSpec == null) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    XkmLoadingIndicator(accessibilityLabel = "Loading display panel capabilities")
                 }
-
-                // 2. Reusable Metric Tiles: Refresh Rate & Pixel Density
-                item(key = "metric_tiles_row_one") {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(IntrinsicSize.Min),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        DisplayMetricTile(
-                            label = "Refresh Rate",
-                            value = spec.activeRefreshRateText,
-                            subtext = "Active mode • tap for all modes",
-                            accentColor = MaterialTheme.colorScheme.primary,
-                            onClick = { showModesDialog = true },
-                            modifier = Modifier.weight(1f),
+            } else {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    contentPadding = WindowInsets.navigationBars.asPaddingValues().let { navInsets ->
+                        PaddingValues(
+                            top = 16.dp,
+                            bottom = 32.dp + navInsets.calculateBottomPadding(),
                         )
-                        DisplayMetricTile(
-                            label = "Pixel Density",
-                            value = spec.ppiText,
-                            subtext = spec.densityDpiText,
-                            accentColor = MaterialTheme.colorScheme.secondary,
-                            modifier = Modifier.weight(1f),
+                    },
+                ) {
+                    item(key = "hero_panel_card") {
+                        HeroPanelCard(
+                            spec = currentSpec,
+                            collapseProgress = headerCollapseProgress,
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
-                }
 
-                // 3. Reusable Metric Tiles: GPU & NPU
-                item(key = "metric_tiles_row_two") {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(IntrinsicSize.Min),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        DisplayMetricTile(
-                            label = "GPU",
-                            value = spec.gpuModelText,
-                            subtext = "Graphics processor",
-                            accentColor = MaterialTheme.colorScheme.tertiary,
-                            modifier = Modifier.weight(1f),
-                        )
-                        DisplayMetricTile(
-                            label = "NPU",
-                            value = spec.npuModelText,
-                            subtext = "AI accelerator",
-                            accentColor = MaterialTheme.colorScheme.tertiary,
-                            modifier = Modifier.weight(1f),
+                    item(key = "metric_tiles_row_one") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(IntrinsicSize.Min),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            DisplayMetricTile(
+                                label = "Refresh Rate",
+                                value = currentSpec.activeRefreshRateText,
+                                subtext = if (currentSpec.modes.isNotEmpty()) {
+                                    "Tap for ${currentSpec.modes.size} modes"
+                                } else {
+                                    "Active panel rate"
+                                },
+                                accentColor = MaterialTheme.colorScheme.primary,
+                                onClick = if (currentSpec.modes.isNotEmpty()) {
+                                    { showModesDialog = true }
+                                } else {
+                                    null
+                                },
+                                modifier = Modifier.weight(1f),
+                            )
+                            DisplayMetricTile(
+                                label = "Pixel Density",
+                                value = currentSpec.ppiText,
+                                subtext = currentSpec.densityDpiText,
+                                accentColor = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+
+                    item(key = "metric_tiles_row_two") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(IntrinsicSize.Min),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            DisplayMetricTile(
+                                label = "GPU",
+                                value = currentSpec.gpuModelText,
+                                subtext = "Graphics processor",
+                                accentColor = MaterialTheme.colorScheme.tertiary,
+                                modifier = Modifier.weight(1f),
+                            )
+                            DisplayMetricTile(
+                                label = "NPU",
+                                value = currentSpec.npuModelText,
+                                subtext = "AI accelerator",
+                                accentColor = MaterialTheme.colorScheme.tertiary,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+
+                    item(key = "color_section_header") {
+                        ExpressiveSectionHeader(
+                            title = "Color & HDR",
+                            subtitle = "Colorimetry and dynamic range capabilities.",
                         )
                     }
-                }
 
-                // 4. Section Header: Color & HDR
-                item(key = "color_section_header") {
-                    ExpressiveSectionHeader(
-                        title = "Color & HDR",
-                        subtitle = "Colorimetry and dynamic range capabilities.",
-                    )
-                }
+                    item(key = "color_rows") {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            ExpressiveInfoCard(
+                                title = "HDR Capabilities",
+                                subtitle = currentSpec.hdrTypes.joinToString(", "),
+                                icon = Icons.Rounded.HdrOn,
+                            )
+                            ExpressiveInfoCard(
+                                title = "Wide Color Gamut",
+                                value = currentSpec.wideColorGamutText,
+                                icon = Icons.Rounded.Palette,
+                            )
+                            ExpressiveInfoCard(
+                                title = "Color Depth",
+                                value = currentSpec.colorDepthText,
+                                icon = Icons.Rounded.Contrast,
+                            )
+                        }
+                    }
 
-                // 5. Color & HDR Info Rows
-                item(key = "color_rows") {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        ExpressiveInfoCard(
-                            title = "HDR Capabilities",
-                            subtitle = spec.hdrTypes.joinToString(", "),
-                            icon = Icons.Rounded.HdrOn,
-                        )
-                        ExpressiveInfoCard(
-                            title = "Wide Color Gamut",
-                            value = spec.wideColorGamutText,
-                            icon = Icons.Rounded.Palette,
-                        )
-                        ExpressiveInfoCard(
-                            title = "Color Depth",
-                            value = spec.colorDepthText,
-                            icon = Icons.Rounded.Contrast,
+                    item(key = "panel_section_header") {
+                        ExpressiveSectionHeader(
+                            title = "Panel & Link",
+                            subtitle = "Physical panel identity and display pipeline state.",
                         )
                     }
-                }
 
-                // 6. Section Header: Panel & Link
-                item(key = "panel_section_header") {
-                    ExpressiveSectionHeader(
-                        title = "Panel & Link",
-                        subtitle = "Physical panel identity and display pipeline state.",
-                    )
-                }
-
-                // 7. Panel & Link Info Rows
-                item(key = "panel_rows") {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        ExpressiveInfoCard(
-                            title = "Panel Technology",
-                            value = spec.panelTechnology,
-                            icon = Icons.Rounded.Smartphone,
-                        )
-                        ExpressiveInfoCard(
-                            title = "Display Connector",
-                            subtitle = spec.connectorText,
-                            value = spec.connectionStatus,
-                            icon = Icons.Rounded.Cable,
-                        )
-                        ExpressiveInfoCard(
-                            title = "Screen Size",
-                            subtitle = spec.physicalSizeText,
-                            icon = Icons.Rounded.Straighten,
-                        )
+                    item(key = "panel_rows") {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            ExpressiveInfoCard(
+                                title = "Panel Class",
+                                value = currentSpec.panelTechnology,
+                                icon = Icons.Rounded.Smartphone,
+                            )
+                            ExpressiveInfoCard(
+                                title = "Display Connector",
+                                subtitle = currentSpec.connectorText,
+                                value = currentSpec.connectionStatus,
+                                icon = Icons.Rounded.Cable,
+                            )
+                            ExpressiveInfoCard(
+                                title = "Screen Size",
+                                subtitle = currentSpec.physicalSizeText,
+                                icon = Icons.Rounded.Straighten,
+                            )
+                        }
                     }
                 }
             }
         }
     }
 
-    // Popup listing every panel mode, opened from the Refresh Rate tile.
-    if (showModesDialog) {
+    val currentSpec = spec
+    if (showModesDialog && currentSpec != null) {
         DisplayModesDialog(
-            modes = spec.modes,
+            modes = currentSpec.modes,
             onDismiss = { showModesDialog = false },
         )
     }

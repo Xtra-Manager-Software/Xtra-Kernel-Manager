@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import id.xms.xtrakernelmanager.R
 import id.xms.xtrakernelmanager.domain.device.ProcessorDetailSpec
@@ -25,7 +26,7 @@ import id.xms.xtrakernelmanager.ui.components.ExpressiveCard
 import id.xms.xtrakernelmanager.ui.components.ExpressiveCardHeader
 
 /**
- * Reusable hero card displaying System on Chip details and vendor emblem.
+ * Hero card displaying live System on Chip identity and vendor emblem.
  */
 @Composable
 fun HeroSocCard(
@@ -42,15 +43,20 @@ fun HeroSocCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                ExpressiveCardHeader(category = "SOC CHIPSET")
+                ExpressiveCardHeader(
+                    category = "SOC CHIPSET",
+                    tag = spec.cpuTopology.takeIf { it.isNotBlank() && it != "Unavailable" },
+                )
 
                 Spacer(modifier = Modifier.height(6.dp))
 
                 Text(
-                    text = "SM7475",
+                    text = spec.partNumber.ifBlank { spec.commercialName },
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.ExtraBold,
                     color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
 
                 Spacer(modifier = Modifier.height(2.dp))
@@ -59,7 +65,9 @@ fun HeroSocCard(
                     text = spec.vendor,
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
 
@@ -72,13 +80,13 @@ fun HeroSocCard(
                 if (spec.logoRes == R.drawable.ic_exynos || spec.logoRes == R.drawable.ic_kirin) {
                     Image(
                         painter = painterResource(spec.logoRes),
-                        contentDescription = "SoC Logo",
+                        contentDescription = "${spec.vendor} logo",
                         modifier = Modifier.size(50.dp),
                     )
                 } else {
                     Icon(
                         painter = painterResource(spec.logoRes),
-                        contentDescription = "SoC Logo",
+                        contentDescription = "${spec.vendor} logo",
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(50.dp),
                     )

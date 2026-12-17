@@ -19,8 +19,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import id.xms.xtrakernelmanager.domain.device.ProcessorDetailSpec
+import id.xms.xtrakernelmanager.domain.native.LiveSpecMappers
+import id.xms.xtrakernelmanager.domain.native.TelemetryDomainData
 import id.xms.xtrakernelmanager.ui.components.ExpressiveCard
 import id.xms.xtrakernelmanager.ui.components.ExpressiveCardHeader
+import java.util.Locale
 
 data class ClusterDomainData(
     val id: String,
@@ -40,71 +43,87 @@ data class ClusterDomainData(
     val peakRatio: Float,
 )
 
-fun resolveClusterDomainList(spec: ProcessorDetailSpec): List<ClusterDomainData> {
-    val prime = spec.clusters.firstOrNull()
-    val big = spec.clusters.getOrNull(1)
-    val little = spec.clusters.getOrNull(2)
-    val governorTag = spec.activeGovernor.uppercase()
+fun resolveClusterDomainList(
+    spec: ProcessorDetailSpec,
+    telemetry: TelemetryDomainData = TelemetryDomainData(),
+): List<ClusterDomainData> {
+    val sorted = telemetry.clusters.sortedByDescending { it.maxFreqKhz }
+    if (sorted.isEmpty()) {
+        return spec.clusters.mapIndexed { idx, cluster ->
+            ClusterDomainData(
+                id = "cluster_$idx",
+                category = cluster.clusterName.uppercase(Locale.ROOT),
+                tag = spec.activeGovernor.uppercase(Locale.ROOT),
+                title = cluster.architecture,
+                subtitle = "${cluster.coreCount}x Cores · ${cluster.minFrequency} - ${cluster.maxFrequency}",
+                usage = "—",
+                usageSub = "Live data pending",
+                thermal = "—",
+                thermalSub = "Thermal unavailable",
+                avgClock = cluster.maxFrequency,
+                avgClockSub = "Max ceiling",
+                avgTemp = "—",
+                avgTempSub = "No sensor",
+                easing = CubicBezierEasing(0.2f, 0.0f, 0.0f, 1.0f),
+                peakRatio = (1.0f - idx * 0.15f).coerceIn(0.4f, 1f),
+            )
+        }
+    }
 
-    return listOf(
+    val coreMap = telemetry.cores.associateBy { it.coreNumber }
+    val cpuTempText = if (telemetry.cpuTempC > 0f) {
+        "${"%.1f".format(Locale.ROOT, telemetry.cpuTempC)}°C"
+    } else {
+        "N/A"
+    }
+
+    return sorted.mapIndexed { idx, cluster ->
+        val clusterCores = cluster.cores.mapNotNull { coreMap[it] }
+        val onlineCores = clusterCores.count { it.online }.takeIf { clusterCores.isNotEmpty() } ?: cluster.cores.size
+        val avgFreqKhz = clusterCores
+            .filter { it.online && it.currentFreqKhz > 0 }
+            .map { it.currentFreqKhz }
+            .average()
+            .takeIf { !it.isNaN() }
+            ?.toInt() ?: cluster.curMaxFreqKhz
+        val ratio = if (cluster.maxFreqKhz > 0) {
+            (avgFreqKhz.toFloat() / cluster.maxFreqKhz.toFloat()).coerceIn(0.15f, 1f)
+        } else {
+            0.5f
+        }
+        val label = when {
+            sorted.size >= 3 && idx == 0 -> "PRIME CLUSTER"
+            sorted.size >= 2 && idx == sorted.lastIndex -> "LITTLE CLUSTER"
+            idx == 0 -> "PERFORMANCE CLUSTER"
+            else -> "BIG CLUSTER"
+        }
+        val minText = LiveSpecMappers.formatFreqKhz(cluster.minFreqKhz)
+        val maxText = LiveSpecMappers.formatFreqKhz(cluster.maxFreqKhz)
+
         ClusterDomainData(
-            id = "prime",
-            category = "PRIME CLUSTER",
-            tag = governorTag,
-            title = "Cortex-X2",
-            subtitle = if (prime != null) "${prime.coreCount}x Core • ${prime.minFrequency} - ${prime.maxFrequency}" else "1x Core • 844 MHz - 2.91 GHz",
-            usage = "18%",
-            usageSub = "Burst ready",
-            thermal = "45°C",
-            thermalSub = "Burst headroom",
-            avgClock = "2.12 GHz",
-            avgClockSub = "Active burst",
-            avgTemp = "44.0°C",
-            avgTempSub = "Target envelope",
-            easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f),
-            peakRatio = 1.00f,
-        ),
-        ClusterDomainData(
-            id = "big",
-            category = "BIG CLUSTER",
-            tag = governorTag,
-            title = "Cortex-A710",
-            subtitle = if (big != null) "${big.coreCount}x Cores • ${big.minFrequency} - ${big.maxFrequency}" else "3x Cores • 672 MHz - 2.49 GHz",
-            usage = "62%",
-            usageSub = "3 cores active",
-            thermal = "42°C",
-            thermalSub = "Nominal envelope",
-            avgClock = "1.78 GHz",
-            avgClockSub = "Mid-range duty",
-            avgTemp = "41.5°C",
-            avgTempSub = "Stable envelope",
-            easing = CubicBezierEasing(0.2f, 0.0f, 0.0f, 1.0f),
-            peakRatio = 0.85f,
-        ),
-        ClusterDomainData(
-            id = "little",
-            category = "LITTLE CLUSTER",
-            tag = governorTag,
-            title = "Cortex-A510",
-            subtitle = if (little != null) "${little.coreCount}x Cores • ${little.minFrequency} - ${little.maxFrequency}" else "4x Cores • 300 MHz - 1804 MHz",
-            usage = "34%",
-            usageSub = "4 cores online",
-            thermal = "38°C",
-            thermalSub = "Optimal envelope",
-            avgClock = "1.24 GHz",
-            avgClockSub = "Background tasks",
-            avgTemp = "37.8°C",
-            avgTempSub = "Cool envelope",
-            easing = CubicBezierEasing(0.4f, 0.0f, 0.2f, 1.0f),
-            peakRatio = 0.62f,
-        ),
-    )
+            id = "policy_${cluster.clusterNumber}",
+            category = label,
+            tag = cluster.governor.ifBlank { "unknown" }.uppercase(Locale.ROOT),
+            title = "Policy ${cluster.clusterNumber} (${cluster.cores.size} cores)",
+            subtitle = "$minText - $maxText",
+            usage = "${(ratio * 100).toInt()}%",
+            usageSub = "$onlineCores/${cluster.cores.size} cores online",
+            thermal = cpuTempText,
+            thermalSub = if (telemetry.cpuTempC > 0f) "SoC thermal" else "Unavailable",
+            avgClock = LiveSpecMappers.formatFreqKhz(avgFreqKhz),
+            avgClockSub = "Current average",
+            avgTemp = cpuTempText,
+            avgTempSub = "${telemetry.thermalZonesCount} zones",
+            easing = when (idx) {
+                0 -> CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)
+                1 -> CubicBezierEasing(0.2f, 0.0f, 0.0f, 1.0f)
+                else -> CubicBezierEasing(0.4f, 0.0f, 0.2f, 1.0f)
+            },
+            peakRatio = ratio,
+        )
+    }
 }
 
-/**
- * Material 3 Expressive Easing & Telemetry Card for an individual CPU cluster domain.
- * Clean, borderless Material 3 card featuring live animated EAS frequency wave canvas and telemetry tiles.
- */
 @Composable
 fun ClusterDomainCard(
     domain: ClusterDomainData,
@@ -116,7 +135,7 @@ fun ClusterDomainCard(
     ExpressiveCard(
         modifier = modifier,
         contentPadding = 18.dp,
-        shape = RoundedCornerShape(24.dp),
+        shape = MaterialTheme.shapes.large,
     ) {
         ExpressiveCardHeader(
             category = domain.category,
@@ -143,13 +162,12 @@ fun ClusterDomainCard(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // --- Live Usage & Thermal Metrics Row ---
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             ClusterMetricTile(
-                label = "USAGE",
+                label = "SCALING",
                 value = domain.usage,
                 subtext = domain.usageSub,
                 accentColor = accentColor,
@@ -167,7 +185,6 @@ fun ClusterDomainCard(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        // --- Main Curve Canvas + Avg Clock / Avg Temp Mini Cards ---
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(18.dp),
@@ -180,7 +197,6 @@ fun ClusterDomainCard(
                     .padding(12.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                // Left: Animated EAS Scaling Curve Canvas
                 ClusterCurveCanvas(
                     easing = domain.easing,
                     peakRatio = domain.peakRatio,
@@ -190,7 +206,6 @@ fun ClusterDomainCard(
                         .fillMaxHeight(),
                 )
 
-                // Right: Stack of Mini Metric Tiles (AVG CLOCK & AVG TEMP)
                 Column(
                     modifier = Modifier
                         .weight(0.95f)
